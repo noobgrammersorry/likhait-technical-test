@@ -4,6 +4,8 @@ import {
   createExpense,
   createCategory,
   fetchCategories,
+  updateCategory,
+  deleteCategory,
 } from "../services/api";
 import { Expense, ExpenseFormData } from "../types";
 import YearNavigation from "../components/YearNavigation";
@@ -11,7 +13,7 @@ import { MonthNavigation } from "../components/MonthNavigation";
 import CategoryBreakdown from "../components/CategoryBreakdown";
 import { CalendarExpenseTable } from "../components/CalendarExpenseTable";
 import { ExpenseForm } from "../components/ExpenseForm";
-import { Modal, Button } from "../vibes";
+import { Modal, Button, TextField } from "../vibes";
 import { COLORS } from "../constants/colors";
 
 const HistoryPage: React.FC = () => {
@@ -20,7 +22,11 @@ const HistoryPage: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
-
+  const [categories, setCategories] = useState<
+    Array<{ id: number; name: string }>
+    >([]);
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
+  const [editingCategoryName, setEditingCategoryName] = useState("");
   // Get year and month from URL params, default to current date if not provided
   const getInitialYearMonth = () => {
     const params = new URLSearchParams(window.location.search);
@@ -55,6 +61,10 @@ const HistoryPage: React.FC = () => {
   useEffect(() => {
     fetchExpenses();
   }, [selectedYear, selectedMonth]);
+  useEffect(() => {
+    loadCategories();
+  }, []);
+  
 
   const fetchExpenses = async () => {
     try {
@@ -65,6 +75,14 @@ const HistoryPage: React.FC = () => {
       console.error("Error fetching expenses:", error);
     } finally {
       setLoading(false);
+    }
+  };
+  const loadCategories = async () => {
+    try {
+      const data = await fetchCategories();
+      setCategories(data);
+    } catch (error) {
+      console.error("Error fetching categories:", error);
     }
   };
 
@@ -97,6 +115,8 @@ const HistoryPage: React.FC = () => {
   try {
     await createCategory(newCategoryName.trim());
 
+    await loadCategories();
+
     setNewCategoryName("");
     setIsCategoryModalOpen(false);
 
@@ -121,11 +141,19 @@ const HistoryPage: React.FC = () => {
     {} as Record<string, { category: string; amount: number; count: number }>,
   );
 
-  const categories = Object.values(categoryData).sort(
-    (a, b) => b.amount - a.amount,
+  const categoryBreakdown = Object.values(categoryData).sort(
+  (a, b) => b.amount - a.amount,
   );
-  const total = categories.reduce((sum, cat) => sum + cat.amount, 0);
-  const totalCount = categories.reduce((sum, cat) => sum + cat.count, 0);
+
+  const total = categoryBreakdown.reduce(
+    (sum, cat) => sum + cat.amount,
+    0,
+  );
+
+  const totalCount = categoryBreakdown.reduce(
+    (sum, cat) => sum + cat.count,
+    0,
+  );
 
   const pageStyle: React.CSSProperties = {
     padding: "48px 64px",
@@ -202,7 +230,7 @@ const HistoryPage: React.FC = () => {
           ) : (
             <>
               <CategoryBreakdown
-                categories={categories}
+                categories={categoryBreakdown}
                 total={total}
                 totalCount={totalCount}
               />
@@ -232,26 +260,162 @@ const HistoryPage: React.FC = () => {
           onClose={() => setIsCategoryModalOpen(false)}
           title="Add New Category"
         >
-          <input
-            type="text"
+          <TextField
+            label="Category Name"
+            placeholder="Enter category name"
             value={newCategoryName}
             onChange={(e) => setNewCategoryName(e.target.value)}
-            placeholder="Category name"
+            fullWidth
           />
-          <div style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: "12px",
+              marginTop: "24px",
+            }}
+          >
             <Button
-              variant="secondary"
-              onClick={() => {
-                setIsCategoryModalOpen(false);
-                setNewCategoryName("");
-              }}
+              variant="primary"
+              onClick={handleAddCategory}
             >
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={handleAddCategory}>
-              Save
+              Add Category
             </Button>
           </div>
+           <hr style={{ margin: "20px 0" }} />
+
+              <h3 style={{ marginBottom: "12px" }}>
+            Existing Categories
+                </h3>
+
+                <div
+                  style={{
+                    maxHeight: "280px",
+                    overflowY: "auto",
+                    border: "1px solid #e5e7eb",
+                    borderRadius: "10px",
+                    background: "#fff",
+                  }}
+                >
+                  {categories.length === 0 ? (
+                    <div
+                      style={{
+                        padding: "20px",
+                        textAlign: "center",
+                        color: "#666",
+                      }}
+                    >
+                      No categories found.
+                    </div>
+                  ) : (
+                    categories.map((category) => (
+                      <div
+                        key={category.id}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "14px 16px",
+                          borderBottom: "1px solid #eee",
+                        }}
+                      >
+                        <div
+                            style={{
+                              flex: 1,
+                              marginRight: "16px",
+                              minWidth: 0,
+                            }}
+                          >
+                            {editingCategoryId === category.id ? (
+                              <TextField
+                                value={editingCategoryName}
+                                onChange={(e) => setEditingCategoryName(e.target.value)}
+                                fullWidth
+                              />
+                            ) : (
+                              <span
+                                style={{
+                                  fontWeight: 500,
+                                }}
+                              >
+                                {category.name}
+                              </span>
+                            )}
+                          </div>
+
+                        <div
+                            style={{
+                              display: "flex",
+                              gap: "8px",
+                              flexShrink: 0,
+                              width: "190px",
+                              justifyContent: "flex-end",
+                            }}
+                          >
+                          {editingCategoryId === category.id ? (
+                              <>
+                                <Button
+                                  variant="primary"
+                                  onClick={async () => {
+                                    try {
+                                      await updateCategory(
+                                        category.id,
+                                        editingCategoryName.trim()
+                                      );
+
+                                      setEditingCategoryId(null);
+                                      setEditingCategoryName("");
+
+                                      await loadCategories();
+                                    } catch (err: any) {
+                                      alert(err.message);
+                                    }
+                                  }}
+                                >
+                                  Save
+                                </Button>
+
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setEditingCategoryId(null);
+                                    setEditingCategoryName("");
+                                  }}
+                                >
+                                  Cancel
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                variant="secondary"
+                                onClick={() => {
+                                  setEditingCategoryId(category.id);
+                                  setEditingCategoryName(category.name);
+                                }}
+                              >
+                                Edit
+                              </Button>
+                            )}
+
+                            {editingCategoryId !== category.id && (
+                              <Button
+                                variant="primary"
+                                onClick={() => {
+                                  if (window.confirm(`Delete "${category.name}"?`)) {
+                                    deleteCategory(category.id)
+                                      .then(loadCategories)
+                                      .catch((err) => alert(err.message));
+                                  }
+                                }}
+                              >
+                                Delete
+                              </Button>
+                            )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
         </Modal>
       </div>
     );
